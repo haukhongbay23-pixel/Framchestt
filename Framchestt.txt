@@ -1,0 +1,156 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+-- Cấu hình
+local CorrectKey = "CHII_HAUU_2026" 
+local HasKey = false
+_G.AutoFarmChest = false
+local Speed = 150 
+
+local Window = Rayfield:CreateWindow({
+   Name = "🏴‍☠️ Blox Fruits: Chii Hauu HUB",
+   LoadingTitle = "Hệ Thống Bảo Vệ Vật Phẩm",
+   LoadingSubtitle = "by Chii Hauu",
+   ConfigurationSaving = { Enabled = false },
+   KeySystem = false, 
+   Keybind = "LeftControl", 
+   -- Thay đổi ID ảnh bên dưới để làm Avatar cho nút bật tắt menu
+   Image = 1000021974 
+})
+
+-- 1. Hàm Đổi Server
+function ServerHop()
+    local HttpService = game:GetService("HttpService")
+    local TeleportService = game:GetService("TeleportService")
+    pcall(function()
+        local Servers = HttpService:JSONDecode(game:HttpGet("https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"))
+        for i, v in pairs(Servers.data) do
+            if v.playing < v.maxPlayers and v.id ~= game.JobId then
+                TeleportService:TeleportToPlaceInstance(game.PlaceId, v.id)
+                break
+            end
+        end
+    end)
+end
+
+-- 2. Hàm kiểm tra đồ quý
+function checkRareItems()
+    local rareItems = {"God's Chalice", "Fist of Darkness"}
+    for _, itemName in pairs(rareItems) do
+        if game.Players.LocalPlayer.Backpack:FindFirstChild(itemName) or 
+           (game.Players.LocalPlayer.Character and game.Players.LocalPlayer.Character:FindFirstChild(itemName)) then
+            
+            _G.AutoFarmChest = false 
+            Rayfield:Notify({
+                Title = "⚠️ PHÁT HIỆN ĐỒ QUÝ!",
+                Content = "Đã tìm thấy " .. itemName .. "! Dừng farm ngay lập tức.",
+                Duration = 15
+            })
+            return true
+        end
+    end
+    return false
+end
+
+-- 3. Noclip & Anti-Lag
+spawn(function()
+    game:GetService("RunService").Stepped:Connect(function()
+        pcall(function()
+            if _G.AutoFarmChest and game.Players.LocalPlayer.Character then
+                local Root = game.Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                for _, v in pairs(game.Players.LocalPlayer.Character:GetDescendants()) do
+                    if v:IsA("BasePart") then v.CanCollide = false end
+                end
+                if Root and not Root:FindFirstChild("ChiiHauuVel") then
+                    local bv = Instance.new("BodyVelocity")
+                    bv.Name = "ChiiHauuVel"
+                    bv.Velocity = Vector3.new(0,0,0)
+                    bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+                    bv.Parent = Root
+                end
+            else
+                if game.Players.LocalPlayer.Character and game.Players.LocalPlayer.Character.HumanoidRootPart:FindFirstChild("ChiiHauuVel") then
+                    game.Players.LocalPlayer.Character.HumanoidRootPart.ChiiHauuVel:Destroy()
+                end
+            end
+        end)
+    end)
+end)
+
+-- TABS
+local KeyTab = Window:CreateTab("🔑 Hệ Thống Key", 4483362458)
+local MainTab = Window:CreateTab("💰 Auto Farm", 4483362458)
+
+KeyTab:CreateSection("🔐 Xác Thực")
+KeyTab:CreateInput({
+   Name = "Nhập Key",
+   PlaceholderText = "Key: " .. CorrectKey,
+   Callback = function(Text)
+      if Text == CorrectKey then
+         HasKey = true
+         Rayfield:Notify({Title = "THÀNH CÔNG", Content = "Đã mở khóa hệ thống!", Duration = 5})
+      end
+   end,
+})
+
+MainTab:CreateSection("💰 Farm Rương (Auto Stop on Rare)")
+MainTab:CreateToggle({
+   Name = "Bật Auto Farm Chest",
+   CurrentValue = false,
+   Callback = function(Value)
+      if HasKey then
+         _G.AutoFarmChest = Value
+         if Value then doFarmChest() end
+      else
+         Rayfield:Notify({Title = "LỖI", Content = "Vui lòng nhập Key trước!", Duration = 5})
+      end
+   end,
+})
+
+-- LOGIC FARM CHÍNH
+function doFarmChest()
+    spawn(function()
+        while _G.AutoFarmChest do
+            if checkRareItems() then break end
+
+            local targetChest = nil
+            local minDist = math.huge
+
+            for _, v in pairs(game:GetService("Workspace"):GetDescendants()) do
+                if v:IsA("TouchTransmitter") and v.Parent and v.Parent.Name:find("Chest") then
+                    local chest = v.Parent
+                    local Root = game.Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                    if Root and chest:IsA("BasePart") then
+                        local dist = (chest.Position - Root.Position).Magnitude
+                        if dist < minDist then
+                            minDist = dist
+                            targetChest = chest
+                        end
+                    end
+                end
+            end
+
+            if targetChest and _G.AutoFarmChest then
+                local Root = game.Players.LocalPlayer.Character.HumanoidRootPart
+                local tween = game:GetService("TweenService"):Create(
+                    Root,
+                    TweenInfo.new(minDist / Speed, Enum.EasingStyle.Linear),
+                    {CFrame = targetChest.CFrame}
+                )
+                tween:Play()
+
+                while targetChest:IsDescendantOf(game.Workspace) and _G.AutoFarmChest do
+                    if checkRareItems() then tween:Cancel() return end
+                    task.wait(0.05)
+                end
+                tween:Cancel()
+            else
+                if _G.AutoFarmChest then
+                    if checkRareItems() then break end
+                    ServerHop()
+                    break
+                end
+            end
+            task.wait(0.05)
+        end
+    end)
+end
